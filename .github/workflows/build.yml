@@ -1,0 +1,17 @@
+name: build
+on: [push, workflow_dispatch]
+jobs:
+  jar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+      - run: mkdir -p versions/{26.1.2,26.2,26.3}/{fabric,neoforge}
+      - run: bash gradlew :26.3:fabric:assemble
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mod
+          path: versions/26.3/fabric/build/libs/*.jar
