@@ -142,6 +142,11 @@ public final class StructureIcons {
         return Component.translatable("seedscout.group." + StructureFamily.of(group.get(0).getPath()));
     }
 
+    /** The game's own translation, so biome names follow the selected language. */
+    public static String biomeName(Identifier biomeId) {
+        return Component.translatable("biome." + biomeId.getNamespace() + "." + biomeId.getPath()).getString();
+    }
+
     public static String displayName(Identifier structureId) {
         String[] parts = structureId.getPath().split("_");
         StringBuilder out = new StringBuilder();

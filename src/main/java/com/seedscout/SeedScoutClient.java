@@ -3,6 +3,7 @@ package com.seedscout;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.seedscout.compat.Compat;
 import com.seedscout.config.SeedScoutConfig;
+import com.seedscout.gui.SeedMenuScreen;
 import com.seedscout.gui.SeedScoutScreen;
 import com.seedscout.map.MapWorker;
 import com.seedscout.waypoint.WaypointState;
@@ -68,7 +69,7 @@ public final class SeedScoutClient {
             if (Compat.screen(client) instanceof SeedScoutScreen) {
                 Compat.setScreen(client, null);
             } else {
-                Compat.setScreen(client, new SeedScoutScreen(client));
+                Compat.setScreen(client, new SeedMenuScreen());
             }
         }
     }

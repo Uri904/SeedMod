@@ -3,7 +3,6 @@ package com.seedscout.gui;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.seedscout.worldgen.BiomeColors;
 import java.util.List;
-import java.util.Locale;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
@@ -29,12 +28,22 @@ public final class StructurePickerWidget extends ObjectSelectionList<StructurePi
         filter("");
     }
 
+    private Predicate<Identifier> selected = id -> false;
+
+    void setSelected(Predicate<Identifier> selected) {
+        this.selected = selected;
+    }
+
+    private String label(Identifier id) {
+        return isBiome.test(id) ? StructureIcons.biomeName(id) : StructureIcons.displayName(id);
+    }
+
     public void filter(String text) {
         clearEntries();
-        String query = text.trim().toLowerCase(Locale.ROOT);
+        String query = BiomeHighlight.normalize(text);
         for (Identifier id : all) {
-            String name = StructureIcons.displayName(id).toLowerCase(Locale.ROOT);
-            if (query.isEmpty() || name.contains(query) || id.getPath().contains(query)) {
+            if (query.isEmpty() || BiomeHighlight.normalize(label(id)).contains(query)
+                    || BiomeHighlight.normalize(StructureIcons.displayName(id)).contains(query) || id.getPath().contains(query)) {
                 addEntry(new Entry(id));
             }
         }
@@ -67,8 +76,11 @@ public final class StructurePickerWidget extends ObjectSelectionList<StructurePi
             } else {
                 StructureIcons.drawIcon(context, id, x, y);
             }
-            context.text(minecraft.font, StructureIcons.displayName(id), x + 20, y + 4,
+            context.text(minecraft.font, label(id), x + 20, y + 4,
                     hovered ? 0xFFFFFFFF : 0xFFE0E0E0);
+            if (selected.test(id)) {
+                context.text(minecraft.font, "\u2714", getX() + width - 20, y + 4, 0xFF55FF55);
+            }
         }
 
         @Override
@@ -82,7 +94,7 @@ public final class StructurePickerWidget extends ObjectSelectionList<StructurePi
 
         @Override
         public Component getNarration() {
-            return Component.literal(StructureIcons.displayName(id));
+            return Component.literal(label(id));
         }
     }
 }

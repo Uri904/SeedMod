@@ -1,7 +1,6 @@
 package com.seedscout.gui;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import com.mojang.blaze3d.platform.Window;
 import com.seedscout.SeedScoutClient;
 import com.seedscout.compat.Compat;
 import com.seedscout.config.CompletedKey;
@@ -135,11 +134,77 @@ public class SeedScoutScreen extends Screen {
 
     private record SessionKey(long seed, Dimension dimension) {}
 
+    /** Menu choice waiting for the world to finish loading. */
+    private MenuCard pendingCard;
+
     public SeedScoutScreen(Minecraft client) {
         super(Component.translatable("seedscout.screen.title"));
         if (client.player != null) {
             currentDimension = Dimension.fromLevel(client.player.level().dimension());
         }
+    }
+
+    SeedScoutScreen(Minecraft client, MenuCard card) {
+        this(client);
+        pendingCard = card;
+        if (card.dimension() != null) {
+            currentDimension = card.dimension();
+            boolean here = client.player != null && Dimension.fromLevel(client.player.level().dimension()) == currentDimension;
+            viewportInitialized = !here;
+            if (!here) {
+                viewport.centerX = 0;
+                viewport.centerZ = 0;
+            }
+        }
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        applyPendingCard();
+    }
+
+    private void applyPendingCard() {
+        if (pendingCard == null || sessionLoading || session == null || session.dimension() != currentDimension) return;
+        MenuCard card = pendingCard;
+        pendingCard = null;
+        List<Identifier> biomes = session.world().allBiomes().stream().map(SeedWorld::idOf).toList();
+        if (card.kind() == MenuCard.Kind.BIOME) {
+            Compat.setScreen(minecraft, new BiomeFilterScreen(this, biomes, () -> {
+                if (session != null) session.refreshTiles();
+            }));
+            return;
+        }
+        if (BiomeHighlight.active()) {
+            BiomeHighlight.clear();
+            session.refreshTiles();
+        }
+        List<Identifier> all = new ArrayList<>(session.world().allStructures().stream().map(SeedWorld::idOf).toList());
+        all.addAll(session.featureIds());
+        List<Identifier> matches = all.stream().filter(id -> card.matches(id.getPath())).toList();
+        Set<Identifier> enabled = session.enabledStructures();
+        enabled.clear();
+        stopSearch();
+        lastResults = List.of();
+        if (card.kind() == MenuCard.Kind.SLIME) {
+            config.showSlimeChunks = true;
+            viewport.scale = 1.0;
+        } else if (!matches.isEmpty()) {
+            boolean dungeon = matches.contains(DungeonFinder.ANY);
+            if (dungeon) {
+                enabled.add(DungeonFinder.ANY);
+                viewport.scale = DUNGEON_MAX_SCALE;
+            } else {
+                enabled.addAll(matches);
+                viewport.scale = session.world().isFeature(matches.get(0)) ? 2.0 : 8.0;
+            }
+            biomeMode = false;
+            lastStructure = dungeon ? DungeonFinder.ANY : matches.get(0);
+            lastGroup = matches.size() > 1 && !dungeon && matches.stream().noneMatch(session.world()::isFeature)
+                    ? matches : List.of();
+        }
+        saveToggles();
+        buildPanel();
     }
 
     private int panelX() {
@@ -181,6 +246,9 @@ public class SeedScoutScreen extends Screen {
             if (w != null) removeWidget(w);
         }
         controls.clear();
+        controls.add(new SegmentedControl(px + pw - 44, y - 2, 44, 12, List.of(SegmentedControl.Segment.of(
+                Component.translatable("seedscout.screen.menu"), () -> false,
+                () -> Compat.setScreen(minecraft, new SeedMenuScreen())))));
 
         y += 12;
         boolean singleplayer = minecraft.getSingleplayerServer() != null;
@@ -755,13 +823,9 @@ public class SeedScoutScreen extends Screen {
     }
 
     private void applyGuiScale() {
-        Window window = minecraft.getWindow();
-        int wanted = config.guiScale > 0 ? config.guiScale : minecraft.options.guiScale().get();
-        int scale = window.calculateScale(wanted, minecraft.isEnforceUnicode());
-        while (scale > 1 && window.getHeight() / scale < MIN_PANEL_HEIGHT) scale--;
-        if (window.getGuiScale() != scale) window.setGuiScale(scale);
-        width = window.getGuiScaledWidth();
-        height = window.getGuiScaledHeight();
+        GuiScale.fit(minecraft, config.guiScale, MIN_PANEL_HEIGHT);
+        width = minecraft.getWindow().getGuiScaledWidth();
+        height = minecraft.getWindow().getGuiScaledHeight();
     }
 
     @Override
@@ -775,13 +839,7 @@ public class SeedScoutScreen extends Screen {
             session.features().dropWanted();
             session.flushDungeons();
         }
-        restoreGuiScale(minecraft);
-    }
-
-    private static void restoreGuiScale(Minecraft client) {
-        Window window = client.getWindow();
-        int scale = window.calculateScale(client.options.guiScale().get(), client.isEnforceUnicode());
-        if (window.getGuiScale() != scale) window.setGuiScale(scale);
+        GuiScale.restore(minecraft);
     }
 
     public static void flushDungeonsNow() {
@@ -796,6 +854,7 @@ public class SeedScoutScreen extends Screen {
 
     public static void resetForNewWorld() {
         clearSession();
+        BiomeHighlight.clear();
         lastResults = List.of();
         searchCancelled = false;
         lastAppliedSeed = null;
@@ -908,7 +967,7 @@ public class SeedScoutScreen extends Screen {
         context.text(font, title, px, PAD + 1, TEXT, false);
         if (session != null && !session.world().isVanilla()) {
             String tag = Component.translatable("seedscout.screen.modded").getString();
-            context.text(font, tag, px + pw - font.width(tag), PAD + 1, MUTED, false);
+            context.text(font, tag, px + pw - 48 - font.width(tag), PAD + 1, MUTED, false);
         }
         if (grid != null) {
             context.text(font, Component.translatable("seedscout.screen.structures"), px, gridTop - 10, MUTED, false);
@@ -952,7 +1011,7 @@ public class SeedScoutScreen extends Screen {
                 if (m.blockY() != null) coords += "  Y " + m.blockY();
                 lines.add(coords);
                 Identifier at = SeedWorld.idOf(session.world().biomeAt(m.blockX(), session.biomeY(), m.blockZ()));
-                lines.add(Component.translatable("seedscout.hover.biome", StructureIcons.displayName(at)).getString());
+                lines.add(Component.translatable("seedscout.hover.biome", StructureIcons.biomeName(at)).getString());
                 if (minecraft.player != null && Dimension.fromLevel(minecraft.player.level().dimension()) == session.dimension()) {
                     long distance = Math.round(Math.hypot(m.blockX() - minecraft.player.getX(), m.blockZ() - minecraft.player.getZ()));
                     lines.add(Component.translatable("seedscout.hover.distance", distance).getString());
@@ -974,7 +1033,7 @@ public class SeedScoutScreen extends Screen {
             }
         } else {
             Identifier biome = SeedWorld.idOf(session.world().biomeAt(bx, session.biomeY(), bz));
-            lines.add(StructureIcons.displayName(biome));
+            lines.add(StructureIcons.biomeName(biome));
             lines.add(bx + ", " + bz);
         }
         int w = 0;

@@ -55,7 +55,10 @@ public final class MapSession {
             world.useDungeonStore(new DungeonStore(cacheRoot(), SharedConstants.getCurrentVersion().name(),
                     world.dimension().name().toLowerCase(Locale.ROOT), world.seed(), world.profile()));
         }
-        this.biomeColors = (x, z) -> BiomeColors.colorOf(SeedWorld.idOf(world.biomeAt(x, this.biomeY, z)));
+        this.biomeColors = (x, z) -> {
+            Identifier biome = SeedWorld.idOf(world.biomeAt(x, this.biomeY, z));
+            return BiomeHighlight.apply(biome, BiomeColors.colorOf(biome));
+        };
         this.sets = world.allStructureSets();
         for (String id : SeedScoutClient.config().enabledStructures) {
             enabledStructures.add(Identifier.parse(id));
@@ -113,7 +116,8 @@ public final class MapSession {
     }
 
     private TileCache openTiles() {
-        if (!SeedScoutClient.config().diskCache) {
+        // Darkened tiles must never reach the disk cache.
+        if (!SeedScoutClient.config().diskCache || BiomeHighlight.active()) {
             return new TileCache(textureManager, null);
         }
         Path rootDir = cacheRoot();
@@ -144,6 +148,12 @@ public final class MapSession {
     public Dimension dimension() { return world.dimension(); }
     public int biomeY() { return biomeY; }
     public Set<Identifier> enabledStructures() { return enabledStructures; }
+
+    /** Redraws the map after the biome filter changes. */
+    public void refreshTiles() {
+        tiles.clear();
+        tiles = openTiles();
+    }
 
     public void setBiomeY(int y) {
         if (y == biomeY || world.dimension() != Dimension.OVERWORLD) return;
