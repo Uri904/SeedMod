@@ -83,6 +83,9 @@ public class SeedScoutScreen extends Screen {
     private static Identifier lastStructure = Identifier.withDefaultNamespace("village_plains");
     private static Identifier lastBiome = Identifier.withDefaultNamespace("plains");
     private static List<SearchResult> lastResults = List.of();
+    /** Variants searched together when the target was picked from the grid; empty for a single target. */
+    private static List<Identifier> lastGroup = List.of();
+    private static final int MIN_PANEL_HEIGHT = 340;
     private static boolean biomeMode;
     private static boolean searching;
     private static AtomicBoolean searchCancel = new AtomicBoolean();
@@ -247,6 +250,7 @@ public class SeedScoutScreen extends Screen {
                     this::saveToggles, id -> {
                         setBiomeMode(false);
                         selectTarget(id);
+                        selectGroup(id, structureIds);
                     }, () -> biomeMode ? null : lastStructure);
             controls.add(new SegmentedControl(px + pw - 60, y - 1, 60, 10, List.of(
                     SegmentedControl.Segment.of(Component.translatable("seedscout.screen.all"), () -> false, () -> grid.setAll(true)),
@@ -528,11 +532,23 @@ public class SeedScoutScreen extends Screen {
         resultsList.setRows(rows, Component.translatable(searchCancelled ? "seedscout.screen.search_cancelled" : "seedscout.screen.no_results"));
     }
 
+    private void selectGroup(Identifier id, List<Identifier> all) {
+        String family = StructureFamily.of(id.getPath());
+        List<Identifier> group = all.stream().filter(other -> StructureFamily.of(other.getPath()).equals(family)).toList();
+        // Dungeons already have an "any mob" id; everything else is searched variant by variant.
+        lastGroup = group.size() > 1 && !family.equals("dungeon") ? group : List.of();
+        if (family.equals("dungeon")) lastStructure = DungeonFinder.ANY;
+        targetButton.setMessage(targetLabel());
+        updateRadiusControl();
+    }
+
     private Component targetLabel() {
+        if (!biomeMode && lastGroup.contains(lastStructure)) return StructureIcons.groupName(lastGroup);
         return Component.literal(StructureIcons.displayName(biomeMode ? lastBiome : lastStructure));
     }
 
     private void selectTarget(Identifier id) {
+        lastGroup = List.of();
         biomeMode = targetBiomes.contains(id);
         if (biomeMode) {
             lastBiome = id;
@@ -619,6 +635,7 @@ public class SeedScoutScreen extends Screen {
         Identifier targetId = biomes ? lastBiome : lastStructure;
         int radiusBlocks = !biomes && DungeonFinder.IDS.contains(targetId) ? config.lastDungeonRadius : config.lastRadius;
         MapSession current = session;
+        List<Identifier> targets = !biomes && lastGroup.contains(targetId) ? lastGroup : List.of(targetId);
         stopSearch();
         AtomicBoolean cancel = new AtomicBoolean();
         searchCancel = cancel;
@@ -646,8 +663,14 @@ public class SeedScoutScreen extends Screen {
                             .stream().map(hit -> SearchResult.of(hit, cx, cz)).toList();
                     current.world().flushDungeons();
                 } else {
-                    results = current.world().findStructures(current.world().structure(targetId), center, radiusBlocks / 16, 20)
-                            .stream().map(SearchResult::of).toList();
+                    List<SearchResult> found = new ArrayList<>();
+                    for (Identifier each : targets) {
+                        if (cancel.get()) return;
+                        current.world().findStructures(current.world().structure(each), center, radiusBlocks / 16, 20)
+                                .forEach(hit -> found.add(SearchResult.of(hit)));
+                    }
+                    found.sort(java.util.Comparator.comparingDouble(r -> r.distance()));
+                    results = List.copyOf(found.subList(0, Math.min(20, found.size())));
                 }
             } catch (Throwable t) {
                 SeedScoutClient.LOGGER.error("Search failed", t);
@@ -732,9 +755,10 @@ public class SeedScoutScreen extends Screen {
     }
 
     private void applyGuiScale() {
-        if (config.guiScale <= 0) return;
         Window window = minecraft.getWindow();
-        int scale = window.calculateScale(config.guiScale, minecraft.isEnforceUnicode());
+        int wanted = config.guiScale > 0 ? config.guiScale : minecraft.options.guiScale().get();
+        int scale = window.calculateScale(wanted, minecraft.isEnforceUnicode());
+        while (scale > 1 && window.getHeight() / scale < MIN_PANEL_HEIGHT) scale--;
         if (window.getGuiScale() != scale) window.setGuiScale(scale);
         width = window.getGuiScaledWidth();
         height = window.getGuiScaledHeight();
@@ -923,10 +947,18 @@ public class SeedScoutScreen extends Screen {
         if (hovered != null) {
             if (hovered.size() == 1) {
                 MapMarker m = hovered.members().get(0);
-                String name = StructureIcons.displayName(m.id());
-                if (m.blockY() != null) name += "  y " + m.blockY();
-                lines.add(name);
-                lines.add(m.blockX() + ", " + m.blockZ());
+                lines.add(StructureIcons.displayName(m.id()));
+                String coords = "X " + m.blockX() + "  Z " + m.blockZ();
+                if (m.blockY() != null) coords += "  Y " + m.blockY();
+                lines.add(coords);
+                Identifier at = SeedWorld.idOf(session.world().biomeAt(m.blockX(), session.biomeY(), m.blockZ()));
+                lines.add(Component.translatable("seedscout.hover.biome", StructureIcons.displayName(at)).getString());
+                if (minecraft.player != null && Dimension.fromLevel(minecraft.player.level().dimension()) == session.dimension()) {
+                    long distance = Math.round(Math.hypot(m.blockX() - minecraft.player.getX(), m.blockZ() - minecraft.player.getZ()));
+                    lines.add(Component.translatable("seedscout.hover.distance", distance).getString());
+                }
+                lines.add(Component.translatable(isCompleted(m.id(), m.blockX(), m.blockZ())
+                        ? "seedscout.hover.done" : "seedscout.hover.pending").getString());
             } else {
                 java.util.Map<Identifier, Integer> counts = new java.util.LinkedHashMap<>();
                 for (MapMarker m : hovered.members()) counts.merge(m.id(), 1, Integer::sum);

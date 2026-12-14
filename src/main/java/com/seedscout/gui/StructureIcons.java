@@ -5,6 +5,7 @@ import com.seedscout.worldgen.DungeonFinder;
 import com.seedscout.worldgen.EndGatewayFinder;
 import java.awt.Color;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -12,6 +13,7 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.Sheets;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.resources.model.sprite.SpriteId;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -110,7 +112,8 @@ public final class StructureIcons {
             context.blitSprite(RenderPipelines.GUI_TEXTURED, sprite, x, y, 16, 16);
             return;
         }
-        Item item = ITEMS.get(structureId);
+        Item item = StructureFamily.of(structureId.getPath()).equals("abandoned_camp")
+                ? Items.CAMPFIRE : ITEMS.get(structureId);
         if (item != null) {
             context.item(new ItemStack(item), x, y);
             return;
@@ -132,6 +135,11 @@ public final class StructureIcons {
         if (structureId == null) return 0xFFFFD700;
         float hue = (structureId.toString().hashCode() & 0xFFFF) / 65536f;
         return 0xFF000000 | (Color.HSBtoRGB(hue, 0.7f, 0.95f) & 0xFFFFFF);
+    }
+
+    public static Component groupName(List<Identifier> group) {
+        if (group.size() == 1) return Component.literal(displayName(group.get(0)));
+        return Component.translatable("seedscout.group." + StructureFamily.of(group.get(0).getPath()));
     }
 
     public static String displayName(Identifier structureId) {

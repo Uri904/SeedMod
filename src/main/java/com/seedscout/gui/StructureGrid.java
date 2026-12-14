@@ -2,6 +2,8 @@ package com.seedscout.gui;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.seedscout.worldgen.DungeonFinder;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -26,6 +28,7 @@ public final class StructureGrid {
     private final int y;
     private final int columns;
     private final List<Identifier> ids;
+    private final List<List<Identifier>> groups;
     private final Set<Identifier> enabled;
     private final Runnable onChange;
     private final Consumer<Identifier> onSelect;
@@ -37,6 +40,11 @@ public final class StructureGrid {
         this.y = y;
         this.columns = Math.max(1, columns);
         this.ids = ids;
+        var families = new LinkedHashMap<String, List<Identifier>>();
+        for (Identifier id : ids) {
+            families.computeIfAbsent(StructureFamily.of(id.getPath()), key -> new ArrayList<>()).add(id);
+        }
+        this.groups = List.copyOf(families.values());
         this.enabled = enabled;
         this.onChange = onChange;
         this.onSelect = onSelect;
@@ -44,7 +52,7 @@ public final class StructureGrid {
     }
 
     public int rows() {
-        return (ids.size() + columns - 1) / columns;
+        return (groups.size() + columns - 1) / columns;
     }
 
     public int height() {
@@ -52,30 +60,31 @@ public final class StructureGrid {
     }
 
     public void render(GuiGraphicsExtractor context, Font font, int mouseX, int mouseY) {
-        Identifier hovered = null;
+        List<Identifier> hovered = null;
         Identifier selected = target.get();
-        for (int i = 0; i < ids.size(); i++) {
-            Identifier id = ids.get(i);
+        for (int i = 0; i < groups.size(); i++) {
+            List<Identifier> group = groups.get(i);
+            Identifier id = group.get(0);
             int cx = x + (i % columns) * CELL;
             int cy = y + (i / columns) * CELL;
-            boolean on = enabled.contains(id);
+            boolean on = group.stream().anyMatch(enabled::contains);
             drawSlot(context, cx, cy, CELL - 2, on);
             StructureIcons.drawIcon(context, id, cx + 2, cy + 2);
             if (!on) {
                 context.fill(cx + 1, cy + 1, cx + CELL - 3, cy + CELL - 3, DIM);
             }
-            if (id.equals(selected)) {
+            if (group.contains(selected)) {
                 context.fill(cx, cy, cx + CELL - 2, cy + 1, TARGET);
                 context.fill(cx, cy + CELL - 3, cx + CELL - 2, cy + CELL - 2, TARGET);
                 context.fill(cx, cy, cx + 1, cy + CELL - 2, TARGET);
                 context.fill(cx + CELL - 3, cy, cx + CELL - 2, cy + CELL - 2, TARGET);
             }
             if (mouseX >= cx && mouseX < cx + CELL - 2 && mouseY >= cy && mouseY < cy + CELL - 2) {
-                hovered = id;
+                hovered = group;
             }
         }
         if (hovered != null) {
-            context.setTooltipForNextFrame(font, Component.literal(StructureIcons.displayName(hovered)), mouseX, mouseY);
+            context.setTooltipForNextFrame(font, StructureIcons.groupName(hovered), mouseX, mouseY);
         }
     }
 
@@ -93,14 +102,19 @@ public final class StructureGrid {
         int col = (int) ((mx - x) / CELL);
         int row = (int) ((my - y) / CELL);
         int index = row * columns + col;
-        if (col >= columns || index >= ids.size()) return false;
-        Identifier id = ids.get(index);
+        if (col >= columns || index >= groups.size()) return false;
+        List<Identifier> group = groups.get(index);
         if (button == InputConstants.MOUSE_BUTTON_RIGHT) {
-            onSelect.accept(id);
+            onSelect.accept(group.get(0));
             return true;
         }
-        if (!enabled.remove(id)) {
-            enabled.add(id);
+        if (!enabled.removeAll(group)) {
+            // "Any dungeon" already covers the mob variants, so it is enough on its own.
+            if (group.contains(DungeonFinder.ANY)) {
+                enabled.add(DungeonFinder.ANY);
+            } else {
+                enabled.addAll(group);
+            }
         }
         onChange.run();
         return true;

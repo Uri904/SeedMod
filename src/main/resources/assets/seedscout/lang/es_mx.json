@@ -73,5 +73,16 @@
   "seedscout.config.facing": "Hacia dónde miras",
   "seedscout.menu.complete": "Marcar como completada",
   "seedscout.menu.uncomplete": "Desmarcar completada",
-  "seedscout.screen.completed": "(completada)"
+  "seedscout.screen.completed": "(completada)",
+  "seedscout.group.village": "Aldeas",
+  "seedscout.group.abandoned_camp": "Campamentos",
+  "seedscout.group.ruined_portal": "Portales en ruinas",
+  "seedscout.group.mineshaft": "Minas",
+  "seedscout.group.shipwreck": "Naufragios",
+  "seedscout.group.ocean_ruin": "Ruinas oceánicas",
+  "seedscout.group.dungeon": "Mazmorras",
+  "seedscout.hover.biome": "Bioma: %s",
+  "seedscout.hover.distance": "A %s bloques",
+  "seedscout.hover.done": "Completada",
+  "seedscout.hover.pending": "Sin completar"
 }

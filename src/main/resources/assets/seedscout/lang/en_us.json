@@ -73,5 +73,16 @@
   "seedscout.config.facing": "Player Facing",
   "seedscout.menu.complete": "Mark completed",
   "seedscout.menu.uncomplete": "Unmark completed",
-  "seedscout.screen.completed": "(done)"
+  "seedscout.screen.completed": "(done)",
+  "seedscout.group.village": "Villages",
+  "seedscout.group.abandoned_camp": "Abandoned camps",
+  "seedscout.group.ruined_portal": "Ruined portals",
+  "seedscout.group.mineshaft": "Mineshafts",
+  "seedscout.group.shipwreck": "Shipwrecks",
+  "seedscout.group.ocean_ruin": "Ocean ruins",
+  "seedscout.group.dungeon": "Dungeons",
+  "seedscout.hover.biome": "Biome: %s",
+  "seedscout.hover.distance": "%s blocks away",
+  "seedscout.hover.done": "Completed",
+  "seedscout.hover.pending": "Not completed"
 }
